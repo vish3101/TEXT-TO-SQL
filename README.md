@@ -1,125 +1,64 @@
-#  Natural Language to SQL Query App
+# Text to SQL
 
-This project lets you ask questions in **plain English** and automatically converts them into **SQL queries** using **Google's Gemini LLM**. It runs the queries on a **SQLite3 database (`students.db`)** and shows results in a simple web interface using **Streamlit**.
+**Ask a database a question in plain English. Gemini writes the SQL, the app checks it is read-only, runs it on SQLite, and shows the table and a chart.**
 
----
+![Demo](docs/images/demo.gif)
 
-##  Overview
+| Result with an automatic chart | A write request is refused |
+| --- | --- |
+| ![Chart](docs/images/chart.png) | ![Refused](docs/images/refused.png) |
 
-No need to learn SQL — just ask:
-> "Who scored the highest in each class?"
+## What it does
 
-This app:
-- Converts your English question to an SQL query using **Gemini**
-- Executes the query on a SQLite database
-- Displays the result directly on the screen
-- Helps debug errors in SQL if any occur
+- **Works on any SQLite database.** It reads the tables and columns (plus a few example rows) and gives them to the model, so nothing is hard-coded. Use the sample school database, upload your own `.db` file, or upload a `.csv` and it becomes a table.
+- **Read-only by design.** There are two safety layers. First, `check_safe()` allows only one `SELECT` (or `WITH`) query and blocks words like `DELETE`, `DROP` and `UPDATE`. Second, the database is opened in read-only mode, so even a query that slipped past the check could not change anything.
+- **Fixes its own mistakes once.** If the SQL fails (for example a wrong column name), the error goes back to the model with the question, and it gets one more try.
+- **Shows its work.** You always see the generated SQL, then the result table, a bar chart when the answer is "label + number", and a CSV download.
+- **Handles a busy API.** If Gemini returns "busy" (503) or "rate limited" (429), it waits and retries instead of crashing.
 
----
+## Example questions (sample database)
 
-##  Setup Instructions
+The sample `school.db` has 30 students, their marks in 4 subjects and 3 months of attendance.
 
-### 1. Clone the Repository
-```bash
-git clone https://github.com/yourusername/nl-to-sql-app.git
-cd nl-to-sql-app
-```
+| Question | What comes back |
+| --- | --- |
+| Who is the top scorer in each class? | One row per class: Zoya Das (8), Aditi Singh (9), Neha Das (10) |
+| Average marks per subject, highest first | Science 78.1, English 72.7, Maths 71.8, Hindi 68.7, plus a chart |
+| Which students had attendance below 80% in December? | A list of names |
+| Delete all students from class 10 | Refused: "This app only reads data" |
 
-### 2. Create and Activate a Virtual Environment
+## Run it
+
 ```bash
 python -m venv venv
-# For Windows:
-venv\Scripts\activate
-# For macOS/Linux:
-source venv/bin/activate
-```
-
-### 3. Install Required Packages
-```bash
+venv\Scripts\activate            # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
+copy .env.example .env           # then put your Gemini API key in .env
+python sql.py                    # creates school.db (the app also does this on first run)
+streamlit run app.py
 ```
 
----
+Get a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
 
-##  .env Configuration
+## Tests
 
-Create a `.env` file in the root directory with your Gemini API key:
-
-```
-GOOGLE_API_KEY=your_google_api_key_here
-```
-
----
-
-## students.db — Your Sample Database
-
-The project uses a sample database called `students.db` created using `sqlite3`. To create it:
-
-###  Run:
 ```bash
-python sql.py
+pytest
 ```
 
-###  This will:
-- Create a table called `students`
-- Insert sample student data
+17 tests cover the safety check (safe queries pass, writes and multi-statement tricks are refused), the read-only connection, the retry logic and CSV import. They use a fake model, so no API key is needed.
 
-###  Table Schema:
-```sql
-CREATE TABLE students (
-    name VARCHAR(30),
-    class VARCHAR(20),
-    section VARCHAR(25),
-    marks INT
-);
-```
+## Files
 
-###  Sample Data Inserted:
-| name         | class | section | marks |
-|--------------|-------|---------|-------|
-| John Doe     | 10    | A       | 85    |
-| Priya Sharma | 9     | B       | 91    |
-| Amit Patel   | 10    | C       | 78    |
-| Sneha Mehta  | 8     | A       | 88    |
-| Ravi Verma   | 9     | C       | 82    |
+| File | What it does |
+| --- | --- |
+| `app.py` | The Streamlit page: pick a database, ask, see SQL, table and chart |
+| `core.py` | Schema reading, prompt, safety check, read-only runner, retry, CSV import |
+| `sql.py` | Builds the sample `school.db` |
+| `tests/test_core.py` | Tests for `core.py` |
 
----
+## Limitations
 
-##  How to Use
-
-1. Run the app:
-   ```bash
-   streamlit run app.py
-   ```
-
-2. Enter a natural language query like:
-   - “Who scored highest in class 9?”
-   - “List students with marks more than 80.”
-   - “Show all students from section A.”
-
-3. The app will:
-   - Send your input + schema to Gemini
-   - Convert to SQL and clean the query
-   - Run it on `students.db`
-   - Display the result
-   - If there's an error, it helps debug the SQL
-
----
-
-##  Technologies Used
-
-- **Python**
-- **Streamlit** – for the web UI
-- **Google Gemini API** – to convert English to SQL
-- **SQLite3** – for local database and query execution
-- **dotenv** – to manage environment variables
-
----
-
-##  Example Queries
-
-> “See who is first in every class”  
-> “Show names of students who scored more than 90”  
-> “Find students in section A from class 10”  
-
-
+- The model can still write a query that runs but answers a slightly different question, which is why the SQL is always shown.
+- Very large databases make the schema long; it is not trimmed to the relevant tables yet.
+- Only SQLite is supported.
