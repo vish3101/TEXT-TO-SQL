@@ -62,3 +62,12 @@ pytest
 - The model can still write a query that runs but answers a slightly different question, which is why the SQL is always shown.
 - Very large databases make the schema long; it is not trimmed to the relevant tables yet.
 - Only SQLite is supported.
+
+## Future work
+
+Ideas for where this project could go next, kept simple on purpose:
+
+- **Show a short plain-English explanation of each query.** After the query runs, ask the model for a one-line explanation (e.g. "Groups students by class and picks the highest total").
+- **Support PostgreSQL and MySQL.** Accept a database URL and use SQLAlchemy to read the schema and run read-only queries (use a read-only database user).
+- **Build a small accuracy test set.** Write 30 questions with the expected answer for `school.db`, run them, and report the share that match.
+- **Only send the relevant tables for big databases.** Pick the tables whose names or columns match words in the question before building the prompt.
